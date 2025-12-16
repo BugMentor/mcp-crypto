@@ -1,0 +1,39 @@
+{
+  "name": "mcp-crypto-tracker",
+  "version": "1.0.0",
+  "description": "A simple MCP server to track crypto prices",
+  "type": "module",
+  "main": "build/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node build/index.js",
+    "dev": "npx tsx src/index.ts",
+    "prepare": "husky install",
+    "format": "prettier --write .",
+    "lint": "eslint '**/*.{ts,js}' --max-warnings=0",
+    "lint:fix": "eslint '**/*.{ts,js}' --fix",
+    "check:secrets": "bash scripts/check-secrets.sh",
+    "precommit": "lint-staged"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.1",
+    "axios": "^1.7.9",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "lint-staged": {
+    "*.{ts,js,json,md}": [
+      "prettier --write"
+    ],
+    "**/*.{ts,js}": [
+      "eslint --fix"
+    ],
+    "*": [
+      "bash scripts/check-secrets.sh"
+    ]
+  }
+}
