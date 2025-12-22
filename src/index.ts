@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import axios from 'axios';
+import { fetchCryptoPrice } from './api.js';
 
 // 1. SERVER CONFIGURATION
 const server = new McpServer(
@@ -11,7 +11,6 @@ const server = new McpServer(
     version: '1.0.0',
   },
   {
-    // FIX: Force capabilities to avoid "undefined reading list" error in Inspector
     capabilities: {
       tools: {},
       resources: {},
@@ -20,48 +19,24 @@ const server = new McpServer(
   },
 );
 
-// Ticker mapping (BTC -> bitcoin)
-const tickerMap: Record<string, string> = {
-  btc: 'bitcoin',
-  eth: 'ethereum',
-  sol: 'solana',
-  doge: 'dogecoin',
-  dot: 'polkadot',
-  matic: 'matic-network',
-};
-
 // 2. TOOLS
-server.tool(
+server.registerTool(
   'get_crypto_price',
   {
-    crypto_id: z.string().describe('Coin name or ticker (e.g., bitcoin, BTC, eth).'),
+    description: 'Get crypto price',
+    inputSchema: z.object({
+      crypto_id: z.string().describe('Coin name or ticker (e.g., bitcoin, BTC, eth).'),
+    }),
   },
   async ({ crypto_id }) => {
-    let normalizedId = crypto_id.toLowerCase();
-    if (tickerMap[normalizedId]) {
-      normalizedId = tickerMap[normalizedId];
-    }
-
     try {
-      const response = await axios.get(
-        `https://api.coingecko.com/api/v3/simple/price?ids=${normalizedId}&vs_currencies=usd`,
-      );
-
-      const price = response.data[normalizedId]?.usd;
-
-      if (!price) {
-        return {
-          content: [{ type: 'text', text: `Error: Could not find price for '${normalizedId}'.` }],
-          isError: true,
-        };
-      }
-
+      const result = await fetchCryptoPrice(crypto_id);
       return {
-        content: [{ type: 'text', text: `The current price of ${normalizedId} is $${price} USD` }],
+        content: [{ type: 'text', text: result }],
       };
-    } catch (error) {
+    } catch (error: any) {
       return {
-        content: [{ type: 'text', text: 'API Error: Could not connect to CoinGecko.' }],
+        content: [{ type: 'text', text: `Error: ${error.message}` }],
         isError: true,
       };
     }
@@ -69,12 +44,14 @@ server.tool(
 );
 
 // 3. RESOURCES
-// FIX: Use a direct string instead of ResourceTemplate for static resources
-// This ensures it appears correctly in resources/list
-server.resource(
+server.registerResource(
   'watchlist',
-  'crypto://watchlist', // <--- Simple String, not Template
-  async (uri) => {
+  'crypto://watchlist',
+  {
+    mimeType: 'application/json',
+    description: 'A list of tracked cryptocurrencies',
+  },
+  async (uri: { href: string }) => {
     const watchlist = [
       { symbol: 'BTC', name: 'Bitcoin' },
       { symbol: 'ETH', name: 'Ethereum' },
@@ -94,12 +71,15 @@ server.resource(
 );
 
 // 4. PROMPTS
-server.prompt(
+server.registerPrompt(
   'analyze_market',
   {
-    coin: z.string().describe('Coin to analyze'),
+    description: 'Analyze a coin',
+    argsSchema: {
+      coin: z.string().describe('Coin to analyze'),
+    },
   },
-  ({ coin }) => {
+  async ({ coin }) => {
     return {
       messages: [
         {
@@ -118,7 +98,7 @@ server.prompt(
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error('Crypto MCP Server running (Fixed)...');
+  console.error('Crypto MCP Server running...');
 }
 
 main().catch((error) => {
